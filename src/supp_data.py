@@ -84,7 +84,9 @@ class SuppSheet:
     ``number`` is its 1-based position in the contents index; ``sheet_name`` is the tab, whose
     first token (`S2-4`) prefixes the row-1 title; ``title`` is the row-1 body, reused verbatim
     as the contents ``Description``; ``description`` is the row-2 methods sentence; ``df`` is
-    the flat table, written from row 3 (header) down.
+    the flat table, written from row 3 (header) down. ``freeze_cols``, when set, overrides the
+    workbook-wide ``freeze_cols`` for this sheet - for a short table sharing a workbook with a
+    wide one.
     """
 
     number: int
@@ -92,6 +94,7 @@ class SuppSheet:
     title: str
     description: str
     df: pd.DataFrame
+    freeze_cols: int | None = None
 
     @property
     def prefix(self):
@@ -166,6 +169,8 @@ def _write_data_sheet(workbook, sheet, freeze_cols):
 
     # Off by default: no sister sheet freezes anything. A caller with wide value blocks passes
     # its lead-identifier count to keep those columns and the header in view.
+    if sheet.freeze_cols is not None:
+        freeze_cols = sheet.freeze_cols
     if freeze_cols:
         ws.freeze_panes = f"{get_column_letter(freeze_cols + 1)}{HEADER_ROW + 1}"
     return ws

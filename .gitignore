@@ -27,6 +27,8 @@ _tmp
 *.xlsx
 *.xls
 *.tsv
+# S1-2 source table: hand-curated, not generated, so it must be committed.
+!rna/qpcr_primers.tsv
 *.html
 *.csv
 gene2go

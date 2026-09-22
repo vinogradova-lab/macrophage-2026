@@ -29,3 +29,16 @@ D4–D6 were quantified three ways: uncorrected with the 0.15 µm gate, correcte
 corrected without it. The effect of each setting was tested within M0 and within LPS by a paired
 t-test across donors, with a cell-level paired test as a technical check. The M0 vs. LPS test was
 also repeated under each setting and compared by p-value and effect size.
+
+## Data S4
+
+`build_data_s4.py` writes `Data S4.xlsx` at the repo root. It has two sheets: per-cell
+measurements for all six donors (including the vesicle counts and sizes) and donor-level
+colocalization statistics. The vesicle superplots are not in the manuscript, so they have no
+statistics sheet. It uses the same loading and statistics as `coloc_analysis.py`.
+
+    conda run -n macrophage-2026 python pla/build_data_s4.py
+
+Data S4 uses values with no chromatic-aberration correction for any donor. D4–D6 are read from the
+original 20260908 export, and their cell area is joined from the 20260910 re-export of the same
+cells. These match `08_IF/plots_n6_15filter_noCAcorrection`.

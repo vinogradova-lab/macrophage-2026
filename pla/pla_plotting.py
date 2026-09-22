@@ -63,8 +63,8 @@ CELL_MARKER_ALPHA = 0.3
 # tick gap is retuned -- and the same for the mean+/-SEM bar. Deriving them keeps the panel
 # looking identical apart from the one dimension being changed.
 CONDITION_TICK_GAP_IN = 0.42  # M0 to LPS, centre to centre
-CELL_CLOUD_WIDTH_IN = 0.135   # full width of one condition's jittered cell cloud
-MEAN_BAR_WIDTH_IN = 0.18      # full width of the mean +/- SEM bar
+CELL_CLOUD_WIDTH_IN = 0.135  # full width of one condition's jittered cell cloud
+MEAN_BAR_WIDTH_IN = 0.18  # full width of the mean +/- SEM bar
 
 _AXES_W_IN = SWARM_FIGSIZE[0] * (SWARM_RECT["right"] - SWARM_RECT["left"])
 _X_UNITS = _AXES_W_IN / CONDITION_TICK_GAP_IN  # category units spanning the axes box
@@ -92,42 +92,33 @@ DONOR_MARKER_EDGE = 0.5
 # marker fill, and filled-vs-open is not distinguishable at 1.5 points^2.
 SCATTER_MARKER_AREA = 3.0
 
-# Donors are assigned these in sorted-donor order. These are the manuscript's stimulus
-# palette (macrophage_figure_setting.R), reordered: #AAAAAA is the manuscript's M0 color,
-# so leading with it painted donor 1 in the color that means "M0" everywhere else -- on a
-# plot whose x-axis is M0 vs LPS. Grey is kept last, as a fallback for an 8th donor.
-DONOR_COLORS = [
-    "#4869B2",
-    "#EC2427",
-    "#F58420",
-    "#FFCC31",
-    "#5CBED7",
-    "#237D41",
-    "#742D16",
-    "#AAAAAA",
-]
+# Donors are assigned these in sorted-donor order
+DONOR_COLORS = ["#4f308f", "#7f3092", "#b8328b", "#db5d68", "#f68c4a", "#fec729"]
 
-plt.rcParams.update({
-    "font.family": "sans-serif",
-    "font.sans-serif": ["Arial", "Helvetica", "DejaVu Sans"],
-    "font.size": FONT_SIZE,
-    "axes.titlesize": FONT_SIZE,
-    "axes.labelsize": FONT_SIZE,
-    "xtick.labelsize": FONT_SIZE,
-    "ytick.labelsize": FONT_SIZE,
-    "legend.fontsize": FONT_SIZE,
-    "legend.title_fontsize": FONT_SIZE,
-    "axes.spines.top": False,  # x and y axis lines only, no bounding box
-    "axes.spines.right": False,
-    "axes.linewidth": LINE_WIDTH,
-    "lines.linewidth": LINE_WIDTH,
-    "patch.linewidth": LINE_WIDTH,
-    "grid.linewidth": LINE_WIDTH,
-    "xtick.major.width": LINE_WIDTH,
-    "ytick.major.width": LINE_WIDTH,
-    "xtick.minor.width": LINE_WIDTH,
-    "ytick.minor.width": LINE_WIDTH,
-})
+plt.rcParams.update(
+    {
+        "font.family": "sans-serif",
+        "font.sans-serif": ["Arial"],
+        "font.size": FONT_SIZE,
+        "axes.titlesize": FONT_SIZE,
+        "axes.labelsize": FONT_SIZE,
+        "xtick.labelsize": FONT_SIZE,
+        "ytick.labelsize": FONT_SIZE,
+        "legend.fontsize": FONT_SIZE,
+        "legend.title_fontsize": FONT_SIZE,
+        "axes.spines.top": False,  # x and y axis lines only, no bounding box
+        "axes.spines.right": False,
+        "axes.linewidth": LINE_WIDTH,
+        "lines.linewidth": LINE_WIDTH,
+        "patch.linewidth": LINE_WIDTH,
+        "grid.linewidth": LINE_WIDTH,
+        "xtick.major.width": LINE_WIDTH,
+        "ytick.major.width": LINE_WIDTH,
+        "xtick.minor.width": LINE_WIDTH,
+        "ytick.minor.width": LINE_WIDTH,
+        "svg.fonttype": "none",  # for readable files in illustrator
+    }
+)
 
 
 def slugify(name):
@@ -229,8 +220,9 @@ def donor_palette(data):
     return dict(zip(donors, DONOR_COLORS))
 
 
-def plot_density_scatter(data, x_col, y_col, out_svg, palette, title, xlabel, ylabel,
-                         annotation=None):
+def plot_density_scatter(
+    data, x_col, y_col, out_svg, palette, title, xlabel, ylabel, annotation=None
+):
     """One dot per cell: vesicle density on x, colocalization on y, colored by donor.
 
     Condition is encoded as the marker fill -- M0 filled, LPS open -- rather than split into
@@ -255,7 +247,11 @@ def plot_density_scatter(data, x_col, y_col, out_svg, palette, title, xlabel, yl
             if g.empty:
                 continue
             ax.scatter(
-                g[x_col], g[y_col], s=SCATTER_MARKER_AREA, alpha=0.7, zorder=2,
+                g[x_col],
+                g[y_col],
+                s=SCATTER_MARKER_AREA,
+                alpha=0.7,
+                zorder=2,
                 facecolor=palette[donor] if filled else "none",
                 edgecolor="none" if filled else palette[donor],
                 linewidth=0 if filled else LINE_WIDTH,
@@ -269,37 +265,75 @@ def plot_density_scatter(data, x_col, y_col, out_svg, palette, title, xlabel, yl
     if len(xy) >= 2 and xy[:, 0].min() < xy[:, 0].max():
         slope, intercept = np.polyfit(xy[:, 0], xy[:, 1], 1)
         xs = np.array([xy[:, 0].min(), xy[:, 0].max()])
-        ax.plot(xs, slope * xs + intercept, color="#333333", lw=LINE_WIDTH * 2, zorder=5)
+        ax.plot(
+            xs, slope * xs + intercept, color="#333333", lw=LINE_WIDTH * 2, zorder=5
+        )
 
     if annotation:
         # Translucent backing: which corner is empty differs per panel, so the text is
         # always placed top-left and made to survive whatever points sit under it.
-        ax.text(0.02, 0.98, annotation, transform=ax.transAxes, ha="left", va="top",
-                linespacing=1.4, zorder=6,
-                bbox=dict(facecolor="white", alpha=0.75, edgecolor="none",
-                          boxstyle="square,pad=0.25"))
+        ax.text(
+            0.02,
+            0.98,
+            annotation,
+            transform=ax.transAxes,
+            ha="left",
+            va="top",
+            linespacing=1.4,
+            zorder=6,
+            bbox=dict(
+                facecolor="white",
+                alpha=0.75,
+                edgecolor="none",
+                boxstyle="square,pad=0.25",
+            ),
+        )
 
     # Two legends stacked outside the axes on the right: donor colors at the top, the
     # fill convention at the bottom. The first has to be re-added as an artist, or the
     # second ax.legend() call replaces it.
     donor_handles = [
-        plt.Line2D([0], [0], marker="o", color="w", markerfacecolor=palette[d],
-                   markersize=DONOR_MARKER_DIAM, label=d)
+        plt.Line2D(
+            [0],
+            [0],
+            marker="o",
+            color="w",
+            markerfacecolor=palette[d],
+            markersize=DONOR_MARKER_DIAM,
+            label=d,
+        )
         for d in donors
     ]
     cond_handles = [
-        plt.Line2D([0], [0], marker="o", color="w", label=cond,
-                   markerfacecolor="#444444" if cond == "M0" else "none",
-                   markeredgecolor="#444444", markeredgewidth=LINE_WIDTH * 2,
-                   markersize=DONOR_MARKER_DIAM)
+        plt.Line2D(
+            [0],
+            [0],
+            marker="o",
+            color="w",
+            label=cond,
+            markerfacecolor="#444444" if cond == "M0" else "none",
+            markeredgecolor="#444444",
+            markeredgewidth=LINE_WIDTH * 2,
+            markersize=DONOR_MARKER_DIAM,
+        )
         for cond in CONDITIONS
     ]
     leg_kw = dict(borderaxespad=0, frameon=False, handletextpad=0.4, labelspacing=0.4)
-    donor_leg = ax.legend(handles=donor_handles, title="Donor", loc="upper left",
-                          bbox_to_anchor=(1.02, 1), **leg_kw)
+    donor_leg = ax.legend(
+        handles=donor_handles,
+        title="Donor",
+        loc="upper left",
+        bbox_to_anchor=(1.02, 1),
+        **leg_kw,
+    )
     ax.add_artist(donor_leg)
-    ax.legend(handles=cond_handles, title="Condition", loc="lower left",
-              bbox_to_anchor=(1.02, 0), **leg_kw)
+    ax.legend(
+        handles=cond_handles,
+        title="Condition",
+        loc="lower left",
+        bbox_to_anchor=(1.02, 0),
+        **leg_kw,
+    )
 
     ax.set_xlabel(xlabel)
     ax.set_ylabel(ylabel)
@@ -339,8 +373,19 @@ def set_fitted_title(fig, ax, title):
     return text
 
 
-def plot_swarm(data, donor_means, grand, metric, out_svg, palette, title, ylabel=None,
-               pvalue=None, hline=None, ylim=None):
+def plot_swarm(
+    data,
+    donor_means,
+    grand,
+    metric,
+    out_svg,
+    palette,
+    title,
+    ylabel=None,
+    pvalue=None,
+    hline=None,
+    ylim=None,
+):
     """Per-cell dots + donor summary dots + mean±SEM bars + paired-t P annotation.
 
     `ylabel` defaults to "<metric> per cell"; pass it explicitly when the column name is
@@ -379,26 +424,52 @@ def plot_swarm(data, donor_means, grand, metric, out_svg, palette, title, ylabel
                 continue
             jitter = rng.uniform(-CELL_JITTER, CELL_JITTER, size=len(vals))
             ax.scatter(
-                x_pos[cond] + jitter, vals,
-                color=palette[donor], alpha=CELL_MARKER_ALPHA, s=CELL_MARKER_AREA, zorder=2,
-               edgecolor="none",
+                x_pos[cond] + jitter,
+                vals,
+                color=palette[donor],
+                alpha=CELL_MARKER_ALPHA,
+                s=CELL_MARKER_AREA,
+                zorder=2,
+                edgecolor="none",
             )
 
     # big donor-summary dots, beeswarm-packed so donors at the same value stay visible
     sns.swarmplot(
-        data=donor_means, x="Condition", y="donor_value",
-        order=CONDITIONS, hue="Donor", hue_order=donors, palette=palette,
-        size=DONOR_MARKER_DIAM, edgecolor="black", linewidth=DONOR_MARKER_EDGE,
-        ax=ax, legend=False, zorder=4,
+        data=donor_means,
+        x="Condition",
+        y="donor_value",
+        order=CONDITIONS,
+        hue="Donor",
+        hue_order=donors,
+        palette=palette,
+        size=DONOR_MARKER_DIAM,
+        edgecolor="black",
+        linewidth=DONOR_MARKER_EDGE,
+        ax=ax,
+        legend=False,
+        zorder=4,
     )
 
     # black mean +/- SEM bars (of the donor summary values)
     for _, r in grand.iterrows():
         xc = x_pos[r["Condition"]]
-        ax.plot([xc - MEAN_BAR_HALF, xc + MEAN_BAR_HALF], [r["mean"], r["mean"]],
-                color="black", lw=LINE_WIDTH, zorder=5)
-        ax.errorbar(xc, r["mean"], yerr=r["sem"], color="black", capsize=5,
-                    lw=LINE_WIDTH, capthick=LINE_WIDTH, zorder=5)
+        ax.plot(
+            [xc - MEAN_BAR_HALF, xc + MEAN_BAR_HALF],
+            [r["mean"], r["mean"]],
+            color="black",
+            lw=LINE_WIDTH,
+            zorder=5,
+        )
+        ax.errorbar(
+            xc,
+            r["mean"],
+            yerr=r["sem"],
+            color="black",
+            capsize=5,
+            lw=LINE_WIDTH,
+            capthick=LINE_WIDTH,
+            zorder=5,
+        )
 
     # paired t-test annotation
     _, computed, n = paired_ttest(donor_means)
@@ -406,7 +477,10 @@ def plot_swarm(data, donor_means, grand, metric, out_svg, palette, title, ylabel
     lo, hi = data[metric].min(), data[metric].max()
     span = (hi - lo) or 1.0
     if ylim is None:
-        axis_lo, axis_hi = lo - span * AXIS_PAD_FRAC, None  # top grown to fit the P below
+        axis_lo, axis_hi = (
+            lo - span * AXIS_PAD_FRAC,
+            None,
+        )  # top grown to fit the P below
         y_bar, text_gap = hi + span * 0.06, span * 0.02
     else:
         # Put the annotation in headroom *above* the fixed range, not inside the top of it.
@@ -418,7 +492,8 @@ def plot_swarm(data, donor_means, grand, metric, out_svg, palette, title, ylabel
         if hi > ylim[1]:
             raise ValueError(
                 f"{metric!r} reaches {hi:.3g}, outside the fixed range ylim={ylim}; the "
-                f"caller pins that range as one the data cannot leave")
+                f"caller pins that range as one the data cannot leave"
+            )
 
     y_top = hi
     if not np.isnan(pval):
@@ -437,13 +512,27 @@ def plot_swarm(data, donor_means, grand, metric, out_svg, palette, title, ylabel
 
     # legend (donor colors), outside plot to the right
     handles = [
-        plt.Line2D([0], [0], marker="o", color="w", markerfacecolor=palette[d],
-                   markersize=DONOR_MARKER_DIAM, label=d)
+        plt.Line2D(
+            [0],
+            [0],
+            marker="o",
+            color="w",
+            markerfacecolor=palette[d],
+            markersize=DONOR_MARKER_DIAM,
+            label=d,
+        )
         for d in donors
     ]
-    ax.legend(handles=handles, title="Donor", loc="upper left",
-              bbox_to_anchor=(1.02, 1), borderaxespad=0, frameon=False,
-              handletextpad=0.4, labelspacing=0.4)
+    ax.legend(
+        handles=handles,
+        title="Donor",
+        loc="upper left",
+        bbox_to_anchor=(1.02, 1),
+        borderaxespad=0,
+        frameon=False,
+        handletextpad=0.4,
+        labelspacing=0.4,
+    )
 
     ax.set_xticks(list(x_pos.values()))
     ax.set_xticklabels(list(x_pos.keys()))

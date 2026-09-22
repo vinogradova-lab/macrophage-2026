@@ -1,11 +1,14 @@
-"""Assemble Data S1 (bulk RNA-Seq): a contents index + one flat sheet, one row per
+"""Assemble Data S1 (bulk RNA-Seq): a contents index + two sheets. S1-1 has one row per
 protein-coding gene on the primary assembly (identifiers + per-stimulus-vs-M0 DESeq2 stats +
-per-sample normalized counts).
+per-sample normalized counts); S1-2 is the qPCR primer table.
 
 Reads the upstream DESeq2 tables (``DE_<COND>_rd.xlsx``, sheet ``DEseq2, coding``; Beatrice
 Zhang) read-only from the Figure 1 panels folder, with the same TLR1->TLR1-2 relabeling as
 ``whole_proteome/multi_modal_significance.py``. ``DE_M0high_rd.xlsx`` is excluded (no
 counterpart in the other modalities), and with it the ``M0 High`` samples.
+
+S1-2 is the qPCR primer table, read from ``rna/qpcr_primers.tsv``. It was first added to the
+delivered workbook by hand; the TSV is that sheet's contents, so a rebuild keeps it.
 
     conda run -n macrophage-2026 python rna/build_data_s1.py
 """
@@ -22,6 +25,9 @@ from src.macrophage import CONDITIONS, load_deg, require  # noqa: E402
 from src.supp_data import SuppSheet, write_supplementary_workbook  # noqa: E402
 
 OUTPUT_XLSX = REPO_ROOT / "Data S1.xlsx"
+
+# S1-2's source: gene, forward primer, reverse primer, one row per qPCR target.
+QPCR_PRIMERS_TSV = REPO_ROOT / "rna/qpcr_primers.tsv"
 
 # The count matrices GEO receives, written by src/data_deposition/build_processed_files.py.
 NORMALIZED_COUNTS_TSV = REPO_ROOT / "rna/normalized_counts.tsv"
@@ -65,6 +71,16 @@ DESCRIPTION = (
     "Each stimulus was compared against M0 (denoted M0_Low in the corresponding GEO submission). "
     " Normalized counts for each stimulus and donor are shown to the right of the "
     "differential expression statistics. Genes are the union across the seven comparisons. Genes are restricted to the primary assembly. Data are from n = 3 donors."
+)
+
+PRIMER_SHEET_NAME = "S1-2 qPCR Primer Sequences"
+PRIMER_TITLE = (
+    "Sequences of primers for qPCR for validation of RNAseq "
+    "(related to Extended Data Fig. 2)."
+)
+PRIMER_DESCRIPTION = (
+    "Forward and reverse primers for validation of RNAseq targets and housekeeping genes using "
+    "qPCR."
 )
 
 
@@ -159,8 +175,20 @@ def build_rna_seq():
     return final.merge(counts, on=COUNTS_KEY, how="left")
 
 
+def build_qpcr_primers():
+    """S1-2: the primer table as delivered."""
+    return pd.read_csv(require(QPCR_PRIMERS_TSV), sep="\t")
+
+
 def main():
-    sheets = [SuppSheet(1, SHEET_NAME, TITLE, DESCRIPTION, build_rna_seq())]
+    sheets = [
+        SuppSheet(1, SHEET_NAME, TITLE, DESCRIPTION, build_rna_seq()),
+        # Three columns: nothing to keep in view, as in the hand-added original.
+        SuppSheet(
+            2, PRIMER_SHEET_NAME, PRIMER_TITLE, PRIMER_DESCRIPTION, build_qpcr_primers(),
+            freeze_cols=0,
+        ),
+    ]
     write_supplementary_workbook(OUTPUT_XLSX, sheets, freeze_cols=len(LEAD_COLS))
     print(f"Wrote {OUTPUT_XLSX}")
     for s in sheets:

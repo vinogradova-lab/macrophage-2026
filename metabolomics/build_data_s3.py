@@ -33,10 +33,12 @@ ANNOTATION_CSV = (
 OUTPUT_XLSX = REPO_ROOT / "Data S3.xlsx"
 ID_COL = "Compound"
 
-# The annotation CSV's super-pathway header is missing its closing paren; the sheet ships the
-# closed form.
+# The annotation CSV's headers name their sources (and the super-pathway one is missing its
+# closing paren); the sheet ships the short forms, as edited into the delivered workbook.
 SUPER_PATHWAY_SRC = "Super Pathway (MSK metabolomics Core dMRM method"
-SUPER_PATHWAY = f"{SUPER_PATHWAY_SRC})"
+SUPER_PATHWAY = "Super Pathway"
+METABOLITE_CLASS_SRC = "Metabolite Class (Vardhana lab)"
+METABOLITE_CLASS = "Metabolite Class"
 
 # Annotation values are padded with trailing spaces and non-breaking spaces, which splits a
 # class into two look-alike strings for anyone filtering or pivoting the shipped sheet.
@@ -58,7 +60,7 @@ ANNOTATION_COLS = [
     "KEGG",
     "Alias",
     "Pathway",
-    "Metabolite Class (Vardhana lab)",
+    METABOLITE_CLASS,
     SUPER_PATHWAY,
     "Chemical Taxonomy, Super Class (HMDB)",
     "Chemical Taxonomy, Sub Class (HMDB)",
@@ -89,7 +91,7 @@ STAT_METRICS = ["log2_FC", "p_value", "-log10_pval", "-log10_pval_adj", "Regulat
 SHEET_NAME = "S3-1 Polar metabolites"
 TITLE = (
     "Abundance of polar metabolites in M0 and TLR4 stimulated macrophages "
-    "(related to Figure 4 and Extended Data Fig. 3)"
+    "(related to Figure 2 and Extended Data Fig. 3)"
 )
 DESCRIPTION = (
     "Polar metabolite abundance values in TLR4 stimulated macrophages "
@@ -141,7 +143,13 @@ def load_annotation():
     reports each metabolite under the name the analysis used.
     """
     df = pd.read_csv(require(ANNOTATION_CSV))
-    df = df.rename(columns={"NAME": ID_COL, SUPER_PATHWAY_SRC: SUPER_PATHWAY})
+    df = df.rename(
+        columns={
+            "NAME": ID_COL,
+            SUPER_PATHWAY_SRC: SUPER_PATHWAY,
+            METABOLITE_CLASS_SRC: METABOLITE_CLASS,
+        }
+    )
     for col in df.columns:
         if df[col].dtype == object:
             df[col] = df[col].str.strip(PAD_CHARS)

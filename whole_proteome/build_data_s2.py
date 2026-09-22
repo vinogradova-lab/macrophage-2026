@@ -100,7 +100,7 @@ ID_COLS = ["uniprot", "protein", "description"]
 WP_SHEET_NAME = "S2-1 Unenriched proteomics"
 WP_TITLE = (
     "Whole proteome data from M0 and TLR/STING stimulated macrophages "
-    "(related to Figure 1 and Extended Data Fig. 1)"
+    "(related to Figure 1 and Extended Data Fig. 1, 2)."
 )
 WP_DESCRIPTION = (
     "TMT-exp data showing protein expression changes in macrophages stimulated with TLR/STING "
@@ -110,7 +110,7 @@ WP_DESCRIPTION = (
 RNA_SHEET_NAME = "S2-2 Bulk RNA vs WP"
 RNA_TITLE = (
     "Whole proteome and transcriptome data from M0 and TLR/STING stimulated macrophages "
-    "(related to Figure 1 and Extended Data Fig. 1)"
+    "(related to Figure 1 and Extended Data Fig. 1, 2)."
 )
 RNA_DESCRIPTION = (
     "TMT-exp and bulk RNA-seq data showing gene and protein expression changes in macrophages "
@@ -179,8 +179,8 @@ IPMS_ID_COLS = [
 ]
 IPMS_CRAPOME_COLS = ["Crapome contaminant", "Crapome Num of Expt. (out of 716 total)"]
 IPMS_TITLE = (
-    "Immunoprecipitation mass spectrometry data "
-    "(related to Figure 5 and Extended Data Fig. 7)"
+    "Immunoprecipitation-mass spectrometry data "
+    "(related to Figure 5 and Extended Data Fig. 7)."
 )
 IPMS_DESCRIPTION = (
     "Immunoprecipitation mass spectrometry showing proteins co-enriched with TBCK or PPP1R21 in "
@@ -245,7 +245,8 @@ IPMS_GO_CSV = (
 
 GO_SHEET_NAME = "S2-4 GO-term enrichment"
 GO_TITLE = (
-    "GO-term enrichment analysis of whole proteome, reactivity, and phosphoproteomic data"
+    "GO-term enrichment analysis of whole proteome, reactivity, and phosphoproteomic data "
+    "(related to Figures 2 and 3, and Extended Data Fig. 2, 5, and 7)."
 )
 GO_DESCRIPTION = (
     "Fisher's exact test and the 2026 MSigDB gene sets were used for all analyses, and the "
@@ -263,7 +264,7 @@ GO_DESCRIPTION = (
 VENN_SHEET_NAME = "S2-8 Cross-omics Venn"
 VENN_TITLE = (
     "Per-protein membership behind the cross-omics GO-term Venn diagrams "
-    "(related to Extended Data Fig. 5)"
+    "(related to Figure 3 and Extended Data Fig. 5)."
 )
 VENN_DESCRIPTION = (
     "One row per protein in the union of the three TLR4-vs-M0 change sets for each GO term, with "
@@ -300,7 +301,7 @@ PCA_GSEA_COLS = [
 GSEA_SHEET_NAME = "S2-3 GSEA of PC loadings"
 GSEA_TITLE = (
     "Gene set enrichment analysis of whole proteome PCA loadings "
-    "(related to Figure 1 and Extended Data Fig. 1)"
+    "(related to Extended Data Fig. 1)."
 )
 GSEA_DESCRIPTION = (
     "Pre-ranked GSEA of the protein loadings on each principal component of the whole proteome "
@@ -341,7 +342,7 @@ _PHOSPHO_CHANNEL = re.compile(r"^(M0|TLR4)_d\d+_\d+$")
 PHOSPHO_SHEET_NAME = "S2-6 Phosphoproteomics"
 PHOSPHO_TITLE = (
     "Expression-normalized phosphoproteomics data from M0 and LPS stimulated macrophages "
-    "(related to Figure 3 and Extended Data Fig. 4 and 5)"
+    "(related to Figure 3 and Extended Data Fig. 5)."
 )
 PHOSPHO_DESCRIPTION = (
     "Phosphosite quantification in macrophages stimulated with LPS (TLR4) compared to M0 "

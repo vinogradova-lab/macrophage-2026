@@ -91,6 +91,13 @@ Usage:
     python coloc_analysis.py --metric both          # also the number-based coefficient
     python coloc_analysis.py --no-vesicle-metrics   # coloc superplots only
     python coloc_analysis.py --data-root DIR --data-root DIR2    # pick the deliveries
+
+    # n=6 without chromatic-aberration correction: D4-D6 from the uncorrected 20260908
+    # export, its missing cell area joined from the 20260910 re-export of the same cells
+    python coloc_analysis.py --data-root "$IF/20260729_Yannis_D1-D3/0.15-filter" \
+        --data-root "$IF/20260908_yannis_D4-D6/0.15-filter" \
+        --cell-size-root "$IF/20260910_chromaticabberation/0.15 filter" \
+        --outdir "plots_n6_15filter_noCAcorrection_illustrator_fixes" --no-density-qc
 """
 
 import argparse
@@ -114,8 +121,7 @@ from pla_plotting import (
 )
 
 _IF_ROOT = (
-    "/Users/henrysanford/Dropbox @RU Dropbox/Vinogradova Laboratory/"
-    "Macrophage project/Manuscript 1/01_Data Analysis/08_IF"
+    "/Users/henrysanford/Dropbox @RU Dropbox/Vinogradova Laboratory/Macrophage project/Manuscript 1/01_Data Analysis/08_IF"
 )
 
 # The two donor batches of the n=6 run, each the 0.15-um size-gated analysis tables.
@@ -132,6 +138,17 @@ DEFAULT_DATA_ROOTS = [
     os.path.join(_IF_ROOT, "20260729_Yannis_D1-D3", "0.15-filter"),
     os.path.join(_IF_ROOT, "20260910_chromaticabberation", "0.15 filter"),
 ]
+
+# The same n=6 run with no chromatic-aberration correction on any donor: D4-D6 from the
+# original 20260908 export instead of the re-export. That export dropped CELL_SIZE_COL, so
+# it is joined from the re-export of the same cells (`--cell-size-root`, see
+# `backfill_cell_size`). Data S4 is built from these; the script's defaults are unchanged.
+UNCORRECTED_DATA_ROOTS = [
+    os.path.join(_IF_ROOT, "20260729_Yannis_D1-D3", "0.15-filter"),
+    os.path.join(_IF_ROOT, "20260908_yannis_D4-D6", "0.15-filter"),
+]
+UNCORRECTED_CELL_SIZE_ROOT = os.path.join(_IF_ROOT, "20260910_chromaticabberation",
+                                          "0.15 filter")
 
 # Non-numeric columns, exempt from the numeric coercion below.
 META_COLS = ("FileName", "GeneName", "siRNA_ID", "Extension", "FullName")
@@ -209,6 +226,15 @@ VESICLE_DIR = "vesicle_abundance_and_size"
 # It is an *area*, not a volume, and the panels below say so. The 20260908 D4-D6 export had
 # dropped it, which is why DEFAULT_DATA_ROOTS points at the 20260910 re-export instead.
 CELL_SIZE_COL = "Masked Area (Physical Units)"
+
+# A cell's volume, carried by both D4-D6 exports. `backfill_cell_size` uses it only as the
+# check that two exports share one cell segmentation -- see CELL_SIZE_COL for why it is not
+# a size measure comparable across deliveries.
+CELL_VOLUME_COL = "Mean: Volume[Total] : Cells3D"
+
+# The per-cell id inside FullName ("Fy1_Fy2:M0:cel_4914b31f-..."), stable across re-exports
+# of the same cells.
+CELL_ID_RE = re.compile(r"(cel_[0-9a-f-]+)", re.IGNORECASE)
 
 
 # ------------------------------------------------------------------
@@ -321,7 +347,54 @@ def discover_pairs(roots):
     return pairs
 
 
-def load_pair(cells):
+def cell_ids(df):
+    """The `cel_` id of every row, parsed out of FullName."""
+    return df["FullName"].astype(str).str.extract(CELL_ID_RE, expand=False)
+
+
+def backfill_cell_size(df, path, sources):
+    """Add CELL_SIZE_COL to an export that lacks it, from another export of the same cells.
+
+    For the uncorrected 20260908 D4-D6 export, which dropped the column. The chromatic-
+    aberration correction re-registers only the Fy2 channel, so the cell masks -- and with
+    them the masked area -- belong to the cells, not to the export: the 20260910 re-export
+    carries the same `cel_` ids, and an identical CELL_VOLUME_COL for every one of them.
+
+    Cells are joined on that id, and the volume is re-checked on every run, so a source that
+    is not the same segmentation of the same cells stops the run instead of lending its areas.
+    """
+    name = os.path.basename(path)
+    source = pd.concat([load_csv(p) for p, _ in sources], ignore_index=True)
+    for frame, label in ((df, name), (source, "the --cell-size-root export")):
+        if CELL_VOLUME_COL not in frame.columns:
+            raise SystemExit(f"{label} has no {CELL_VOLUME_COL!r} column, so there is no "
+                             f"check that it shares {name}'s cell segmentation")
+    if CELL_SIZE_COL not in source.columns:
+        raise SystemExit(f"the --cell-size-root export for {name} has no {CELL_SIZE_COL!r}")
+
+    ids = cell_ids(df)
+    lookup = source.set_index(cell_ids(source))
+    if ids.isna().any() or lookup.index.isna().any() or lookup.index.duplicated().any():
+        raise SystemExit(f"{name}: cell ids missing or duplicated; cannot join cell sizes")
+    if len(lookup) != len(df) or not ids.isin(lookup.index).all():
+        raise SystemExit(f"{name}: the --cell-size-root export does not carry the same "
+                         f"{len(df)} cells ({len(lookup)} there)")
+
+    matched = lookup.loc[ids]
+    # A cell the exporter wrote no volume for is blank in both exports (11 of the D4-D6 cells);
+    # that is agreement, not a mismatch.
+    ours, theirs = df[CELL_VOLUME_COL].to_numpy(), matched[CELL_VOLUME_COL].to_numpy()
+    volume_differs = (ours != theirs) & ~(pd.isna(ours) & pd.isna(theirs))
+    if volume_differs.any():
+        raise SystemExit(f"{name}: {int(volume_differs.sum())} cell(s) have a different "
+                         f"{CELL_VOLUME_COL!r} in the --cell-size-root export -- not the same "
+                         f"cell segmentation, so its areas cannot be borrowed")
+    df[CELL_SIZE_COL] = matched[CELL_SIZE_COL].to_numpy()
+    print(f"  {name}: {CELL_SIZE_COL!r} joined from --cell-size-root for {len(df)} cells")
+    return df
+
+
+def load_pair(cells, cell_size_cells=None):
     """Load a pair's M0 and LPS analysis tables, across every batch, into one tidy frame.
 
     Donor labels are prefixed with the batch here. The raw ids are not unique across
@@ -329,18 +402,23 @@ def load_pair(cells):
     n=6 back into n=3 with no error anywhere.
 
     CELL_SIZE_COL is required rather than treated as optional. It is missing from exactly
-    one export -- the superseded 20260908 D4-D6 delivery -- and its absence would otherwise
-    surface only as the normalized vesicle panel quietly disappearing from the output.
+    one export -- the uncorrected 20260908 D4-D6 delivery -- and its absence would otherwise
+    surface only as the normalized vesicle panel quietly disappearing from the output. That
+    export can still be read by passing `cell_size_cells` ({condition: [(path, batch)]}, the
+    same pair from `--cell-size-root`), which `backfill_cell_size` joins the column from.
     """
     frames = []
     for cond in CONDITIONS:
         for path, batch in cells[cond]:
             df = load_csv(path)
             if CELL_SIZE_COL not in df.columns:
-                raise SystemExit(
-                    f"{os.path.basename(path)} has no {CELL_SIZE_COL!r} column. The "
-                    f"20260908 D4-D6 export dropped it; read D4-D6 from the 20260910 "
-                    f"chromatic-aberration re-export instead.")
+                if not cell_size_cells:
+                    raise SystemExit(
+                        f"{os.path.basename(path)} has no {CELL_SIZE_COL!r} column. The "
+                        f"20260908 D4-D6 export dropped it; read D4-D6 from the 20260910 "
+                        f"chromatic-aberration re-export instead, or pass that export as "
+                        f"--cell-size-root.")
+                df = backfill_cell_size(df, path, cell_size_cells[cond])
             df["Batch"] = batch
             df["Donor"] = batch + ":" + df["Donor"].astype(str)
             frames.append(df)
@@ -876,6 +954,10 @@ def main():
                         help="directory holding per-cell CSVs; repeat to combine several "
                              "deliveries into one run (donors are kept distinct per "
                              "directory). Defaults to the D1-D3 and D4-D6 batches.")
+    parser.add_argument("--cell-size-root", default=None, metavar="DIR",
+                        help=f"another export of the same cells to take {CELL_SIZE_COL!r} "
+                             "from, for a --data-root that lacks it (the uncorrected "
+                             "20260908 D4-D6 export)")
     parser.add_argument("--outdir", default="plots", help="directory for plots & CSVs")
     # Mean, not median. The per-cell distributions are near-symmetric (median skewness
     # -0.03 across the 36 donor x condition x direction strata, excess kurtosis ~0) and
@@ -910,7 +992,9 @@ def main():
 
     # Every pair is loaded before anything is plotted, so donor labels can be assigned once
     # across the whole run rather than per pair -- see `assign_donor_labels`.
-    loaded = {pair: load_pair(cells) for pair, cells in sorted(pairs.items())}
+    cell_size_pairs = discover_pairs([args.cell_size_root]) if args.cell_size_root else {}
+    loaded = {pair: load_pair(cells, cell_size_pairs.get(pair))
+              for pair, cells in sorted(pairs.items())}
     donor_labels = assign_donor_labels(loaded.values())
     for data in loaded.values():
         data["Donor"] = data["Donor"].map(donor_labels)
