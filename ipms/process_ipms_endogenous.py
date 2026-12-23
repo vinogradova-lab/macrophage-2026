@@ -10,7 +10,10 @@ import pandas as pd
 import scipy.stats as stat
 import numpy as np
 
-from src.uniprot_utils import create_entry_cache, get_function, get_go_terms
+from src.uniprot_utils import pinned_annotations
+
+# UniProt FUNCTION / GO annotations pinned with their download date (see src/uniprot_utils.pinned_annotations)
+UNIPROT_SNAPSHOT = Path(__file__).resolve().parent / "uniprot_annotations.csv"
 
 # Embed text as editable TrueType fonts (type 42) rather than the default
 # Type 3 fonts, which Illustrator opens as outlines instead of text boxes.
@@ -424,17 +427,12 @@ def process_ip_protein(ip_protein):
         pl.col("protein").is_in(schumacher_protein).alias("GST-FERRY IP protein")
     )
 
-    # add uniprot function/go-terms
-    cache = create_entry_cache(formatted_df)
-
-    formatted_df = formatted_df.with_columns([
-        pl.col("uniprot").map_elements(
-            lambda x: get_function(x, cache=cache),
-        ).alias("uniprot_function"),
-        pl.col("uniprot").map_elements(
-            lambda x: get_go_terms(x, cache=cache),
-        ).alias("uniprot_goterms")
-    ])
+    # uniprot function/go-terms from the pinned snapshot, so the GO-derived "Ribosomal" category can't drift
+    # with UniProt releases
+    annotations = pinned_annotations(formatted_df["uniprot"], UNIPROT_SNAPSHOT)
+    formatted_df = formatted_df.join(annotations, on="uniprot", how="left").with_columns(
+        pl.col("uniprot_function", "uniprot_goterms").fill_null("")
+    )
 
     formatted_df = formatted_df.join(other=wide_volcano_df, on="protein")
 

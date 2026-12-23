@@ -20,9 +20,13 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 import seaborn as sns
+from matplotlib.ticker import PercentFormatter
 from scipy import stats
 
 CONDITIONS = ["M0", "LPS"]
+# Text drawn on the figures. The data keep the assay's "LPS", which the input files, the
+# paired test and the stats CSV columns are keyed on; the manuscript calls it TLR4.
+CONDITION_LABELS = {"M0": "M0", "LPS": "TLR4"}
 AGGS = ["mean", "median"]
 
 FONT_SIZE = 6
@@ -310,7 +314,7 @@ def plot_density_scatter(
             [0],
             marker="o",
             color="w",
-            label=cond,
+            label=CONDITION_LABELS[cond],
             markerfacecolor="#444444" if cond == "M0" else "none",
             markeredgecolor="#444444",
             markeredgewidth=LINE_WIDTH * 2,
@@ -385,6 +389,7 @@ def plot_swarm(
     pvalue=None,
     hline=None,
     ylim=None,
+    percent_ticks=False,
 ):
     """Per-cell dots + donor summary dots + mean±SEM bars + paired-t P annotation.
 
@@ -405,6 +410,9 @@ def plot_swarm(
     which a fixed range cannot do, so the top of the range is reserved for it instead. Only
     pass `ylim` for a quantity with a meaningful fixed range -- the caller is asserting the
     data cannot leave it.
+
+    `percent_ticks` writes the y tick labels of a 0-1 fraction as percentages (0.25 -> 25).
+    Labels only: the plotted values stay fractions. Put the "%" in `ylabel`.
     """
     donors = sorted(data["Donor"].unique())
     x_pos = {c: i for i, c in enumerate(CONDITIONS)}
@@ -507,6 +515,8 @@ def plot_swarm(
     if axis_hi is not None:
         # Ticks span the data range only.
         ax.set_yticks(np.linspace(ylim[0], ylim[1], 5))
+    if percent_ticks:
+        ax.yaxis.set_major_formatter(PercentFormatter(xmax=1, decimals=0, symbol=""))
     # After swarmplot, which resets the x range to its own categorical default.
     ax.set_xlim(*CONDITION_XLIM)
 
@@ -535,7 +545,7 @@ def plot_swarm(
     )
 
     ax.set_xticks(list(x_pos.values()))
-    ax.set_xticklabels(list(x_pos.keys()))
+    ax.set_xticklabels([CONDITION_LABELS[c] for c in x_pos])
     ax.set_xlabel("Condition")
     ax.set_ylabel(ylabel if ylabel is not None else f"{metric} per cell")
     # subplots_adjust first: the fit check measures against the final axes position.

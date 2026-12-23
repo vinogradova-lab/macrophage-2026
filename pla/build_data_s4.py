@@ -10,12 +10,10 @@ Source data for the n=6 superplots. Loading, donor numbering and the statistics 
 and P values on S4-2 are the numbers on the panels. The vesicle abundance/size superplots are
 not in the manuscript, so they get no stats sheet; their per-cell values stay on S4-1.
 
-No donor is chromatic-aberration corrected: D1-D3 come from the 20260729 export and D4-D6
-from the original 20260908 export, not the 20260910 re-export that corrected their Fy2
-channel (`coloc_analysis.UNCORRECTED_DATA_ROOTS`). That export lacks the cell area, which is
-joined from the re-export of the same cells -- the correction leaves cell masks untouched
-(see `coloc_analysis.backfill_cell_size`). These are the numbers in
-`08_IF/plots_n6_15filter_noCAcorrection`.
+D1-D3 come from the 20260729 export and D4-D6 from the 20260908 export
+(`coloc_analysis.DEFAULT_DATA_ROOTS`). The 20260908 export lacks the cell area, which is joined
+from the 20260910 re-export of the same cells (see `coloc_analysis.backfill_cell_size`). These
+are the numbers in `08_IF/plots_n6_15filter_noCAcorrection`.
 
     conda run -n macrophage-2026 python pla/build_data_s4.py
 """
@@ -101,7 +99,9 @@ COLOC_TITLE = (
 )
 COLOC_DESCRIPTION = (
     "Split colocalization coefficients for each direction of each antibody pair. "
-    f"{STATS_SENTENCE}"
+    f"{STATS_SENTENCE} "
+    "Coefficients are given as fractions (0–1); Fig. 4h and Extended Data Fig. 6e show them as "
+    "percentages."
 )
 
 
@@ -118,10 +118,10 @@ def pair_label(marker):
 
 
 def load_pairs():
-    """{pair: per-cell frame} for the uncorrected n=6 run, donors numbered D1-D6 as on the
+    """{pair: per-cell frame} for the n=6 run, donors numbered D1-D6 as on the
     figures."""
-    pairs = ca.discover_pairs(ca.UNCORRECTED_DATA_ROOTS)
-    cell_size_pairs = ca.discover_pairs([ca.UNCORRECTED_CELL_SIZE_ROOT])
+    pairs = ca.discover_pairs(ca.DEFAULT_DATA_ROOTS)
+    cell_size_pairs = ca.discover_pairs([ca.CELL_SIZE_ROOT])
     loaded = {pair: ca.load_pair(cells, cell_size_pairs.get(pair))
               for pair, cells in sorted(pairs.items())}
     donor_labels = ca.assign_donor_labels(loaded.values())

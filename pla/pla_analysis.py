@@ -22,6 +22,7 @@ import seaborn as sns
 
 from pla_plotting import (
     AGGS,
+    CONDITION_LABELS,
     CONDITIONS,
     LINE_WIDTH,
     VIOLIN_FIGSIZE,
@@ -103,7 +104,8 @@ def plot_violin(data, metric, out_svg, title):
     ax.set_ylabel(f"{metric} per cell")
     ax.set_title(title)
     # outside to the right: at panel size there is no empty space left inside the axes
-    ax.legend(title="Condition", loc="upper left", bbox_to_anchor=(1.02, 1),
+    handles, labels = ax.get_legend_handles_labels()
+    ax.legend(handles, [CONDITION_LABELS[c] for c in labels], title="Condition", loc="upper left", bbox_to_anchor=(1.02, 1),
               borderaxespad=0, frameon=False, handletextpad=0.4, labelspacing=0.4)
     fig.subplots_adjust(**VIOLIN_RECT)
     fig.savefig(out_svg)

@@ -9,16 +9,11 @@ paired t-test across donors.
 Two deliveries, two layouts
 ---------------------------
 Donors arrive in batches (`--data-root`, repeatable) and are pooled into one figure: D1-D3
-from `20260729_Yannis_D1-D3` and D4-D6 from `20260910_chromaticabberation` give the n=6 run.
+from `20260729_Yannis_D1-D3` and D4-D6 from `20260908_yannis_D4-D6` give the n=6 run.
 
-D4-D6 is read from that 20260910 re-export rather than from the original
-`20260908_yannis_D4-D6` delivery. The re-export re-runs the same cells with the chromatic
-aberration of the Fy2 channel corrected: every Fy2-side count, size and intensity moves and
-with it every coloc coefficient (by up to 0.29 on Fy2/Fy1), while the first marker's columns
-come back byte-identical. It also restores the `Masked Area (Physical Units)` column that
-the 20260908 export had dropped, which is what lets the density QC and the size-normalized
-vesicle count reach all six donors. Note that only D4-D6 has been re-exported this way; the
-D1-D3 tables are as delivered.
+The 20260908 export lacks `Masked Area (Physical Units)`, so it is joined from the 20260910
+re-export of the same D4-D6 cells (CELL_SIZE_ROOT); nothing else is read from that re-export.
+This is what lets the density QC and the size-normalized vesicle count reach all six donors.
 
 The exporter changed its metadata layout between the two deliveries and nothing in a file
 announces which one it wrote, so `load_csv` sniffs it -- see DONOR_IN_FILENAME_RE. The
@@ -28,7 +23,7 @@ differences that matter here:
     D4-D6   siRNA_ID = condition, GeneName = the marker pair, and no donor column at all --
             the donor is FileName's `bd26-NN` prefix.
 
-Both now carry `Masked Area (Physical Units)`, the per-cell size measure that the density QC
+Both end up with `Masked Area (Physical Units)`, the per-cell size measure that the density QC
 and the normalized vesicle count both divide by. See CELL_SIZE_COL for why that column, and
 not the `Mean: Volume[Total] : Cells3D` volume, is the one comparable across deliveries.
 
@@ -91,13 +86,6 @@ Usage:
     python coloc_analysis.py --metric both          # also the number-based coefficient
     python coloc_analysis.py --no-vesicle-metrics   # coloc superplots only
     python coloc_analysis.py --data-root DIR --data-root DIR2    # pick the deliveries
-
-    # n=6 without chromatic-aberration correction: D4-D6 from the uncorrected 20260908
-    # export, its missing cell area joined from the 20260910 re-export of the same cells
-    python coloc_analysis.py --data-root "$IF/20260729_Yannis_D1-D3/0.15-filter" \
-        --data-root "$IF/20260908_yannis_D4-D6/0.15-filter" \
-        --cell-size-root "$IF/20260910_chromaticabberation/0.15 filter" \
-        --outdir "plots_n6_15filter_noCAcorrection_illustrator_fixes" --no-density-qc
 """
 
 import argparse
@@ -109,6 +97,7 @@ import pandas as pd
 
 from pla_plotting import (
     AGGS,
+    CONDITION_LABELS,
     CONDITIONS,
     donor_palette,
     fisher_combine_rho,
@@ -124,31 +113,14 @@ _IF_ROOT = (
     "/Users/henrysanford/Dropbox @RU Dropbox/Vinogradova Laboratory/Macrophage project/Manuscript 1/01_Data Analysis/08_IF"
 )
 
-# The two donor batches of the n=6 run, each the 0.15-um size-gated analysis tables.
-#
-# D4-D6 is taken from the 20260910 chromatic-aberration re-export, not from the 20260908
-# original. Preferring the corrected coloc coefficients is the obvious reason; the reason it
-# is *required* here is that the 20260908 export dropped `Masked Area (Physical Units)` and
-# the 20260910 one restores it -- see CELL_SIZE_COL.
-#
-# D1-D3's ungated `no filter/` companions used to be a third root, as the only place a cell
-# volume could be found for those donors. Nothing reads that volume any more, so they are
-# not listed; `batch_label` still recognizes the folder for anyone who passes it explicitly.
+# The two donor batches of the n=6 run, each the 0.15-um size-gated analysis tables: what the
+# manuscript and Data S4 use. The 20260908 D4-D6 export dropped CELL_SIZE_COL, so it is joined
+# from the 20260910 re-export of the same cells (see `backfill_cell_size`).
 DEFAULT_DATA_ROOTS = [
-    os.path.join(_IF_ROOT, "20260729_Yannis_D1-D3", "0.15-filter"),
-    os.path.join(_IF_ROOT, "20260910_chromaticabberation", "0.15 filter"),
-]
-
-# The same n=6 run with no chromatic-aberration correction on any donor: D4-D6 from the
-# original 20260908 export instead of the re-export. That export dropped CELL_SIZE_COL, so
-# it is joined from the re-export of the same cells (`--cell-size-root`, see
-# `backfill_cell_size`). Data S4 is built from these; the script's defaults are unchanged.
-UNCORRECTED_DATA_ROOTS = [
     os.path.join(_IF_ROOT, "20260729_Yannis_D1-D3", "0.15-filter"),
     os.path.join(_IF_ROOT, "20260908_yannis_D4-D6", "0.15-filter"),
 ]
-UNCORRECTED_CELL_SIZE_ROOT = os.path.join(_IF_ROOT, "20260910_chromaticabberation",
-                                          "0.15 filter")
+CELL_SIZE_ROOT = os.path.join(_IF_ROOT, "20260910_chromaticabberation", "0.15 filter")
 
 # Non-numeric columns, exempt from the numeric coercion below.
 META_COLS = ("FileName", "GeneName", "siRNA_ID", "Extension", "FullName")
@@ -189,7 +161,7 @@ PAIR_ALIASES = {"fy42nd": "fy4"}
 
 # Leaf folders that name the vesicle size gate rather than a delivery. Three spellings are
 # in use across the deliveries -- `0.15-filter` (D1-D3, D4-D6), `0.15 filter` and
-# `no filter` (the 20260910 chromatic-aberration re-export, and D1-D3's companions) -- and
+# `no filter` (the 20260910 re-export, and D1-D3's companions) -- and
 # `batch_label` has to recognize all of them, or two roots of the same delivery come out
 # under different batch names and their donors stop lining up.
 GATE_DIR_RE = re.compile(r"(?:[\d.]+|no)[ _-]?filter", re.IGNORECASE)
@@ -224,7 +196,7 @@ VESICLE_DIR = "vesicle_abundance_and_size"
 # constant, so nothing is lost by using this one: the panel is the same figure rescaled.
 #
 # It is an *area*, not a volume, and the panels below say so. The 20260908 D4-D6 export had
-# dropped it, which is why DEFAULT_DATA_ROOTS points at the 20260910 re-export instead.
+# dropped it, so it is joined from the 20260910 re-export (CELL_SIZE_ROOT).
 CELL_SIZE_COL = "Masked Area (Physical Units)"
 
 # A cell's volume, carried by both D4-D6 exports. `backfill_cell_size` uses it only as the
@@ -355,10 +327,9 @@ def cell_ids(df):
 def backfill_cell_size(df, path, sources):
     """Add CELL_SIZE_COL to an export that lacks it, from another export of the same cells.
 
-    For the uncorrected 20260908 D4-D6 export, which dropped the column. The chromatic-
-    aberration correction re-registers only the Fy2 channel, so the cell masks -- and with
-    them the masked area -- belong to the cells, not to the export: the 20260910 re-export
-    carries the same `cel_` ids, and an identical CELL_VOLUME_COL for every one of them.
+    For the 20260908 D4-D6 export, which dropped the column. The 20260910 re-export carries
+    the same `cel_` ids and an identical CELL_VOLUME_COL for every one of them, so it shares
+    the cell masks, and with them the masked area.
 
     Cells are joined on that id, and the volume is re-checked on every run, so a source that
     is not the same segmentation of the same cells stops the run instead of lending its areas.
@@ -402,7 +373,7 @@ def load_pair(cells, cell_size_cells=None):
     n=6 back into n=3 with no error anywhere.
 
     CELL_SIZE_COL is required rather than treated as optional. It is missing from exactly
-    one export -- the uncorrected 20260908 D4-D6 delivery -- and its absence would otherwise
+    one export -- the 20260908 D4-D6 delivery -- and its absence would otherwise
     surface only as the normalized vesicle panel quietly disappearing from the output. That
     export can still be read by passing `cell_size_cells` ({condition: [(path, batch)]}, the
     same pair from `--cell-size-root`), which `backfill_cell_size` joins the column from.
@@ -415,9 +386,8 @@ def load_pair(cells, cell_size_cells=None):
                 if not cell_size_cells:
                     raise SystemExit(
                         f"{os.path.basename(path)} has no {CELL_SIZE_COL!r} column. The "
-                        f"20260908 D4-D6 export dropped it; read D4-D6 from the 20260910 "
-                        f"chromatic-aberration re-export instead, or pass that export as "
-                        f"--cell-size-root.")
+                        f"20260908 D4-D6 export dropped it; pass the 20260910 "
+                        f"re-export of the same cells as --cell-size-root.")
                 df = backfill_cell_size(df, path, cell_size_cells[cond])
             df["Batch"] = batch
             df["Donor"] = batch + ":" + df["Donor"].astype(str)
@@ -623,7 +593,7 @@ def percent_of_control(data, col, agg):
 
 
 def superplot(data, col, aggs, outdir, palette, stem, title_prefix, ylabel, ident,
-              test_override=None, hline=None, ylim=None):
+              test_override=None, hline=None, ylim=None, percent_ticks=False):
     """Save one superplot per agg for a single per-cell metric; return the stats rows.
 
     Shared by the coloc directions and the vesicle metrics so both get the same donor
@@ -639,6 +609,7 @@ def superplot(data, col, aggs, outdir, palette, stem, title_prefix, ylabel, iden
 
     Both exist for the percent-of-control panels, which draw a transform of the values their
     reportable test was run on. `ylim` pins the y-axis to a fixed range.
+    `percent_ticks` labels a fraction's y-axis in percent; the stats rows stay fractions.
     """
     sub = data[data[col].notna()]
     dropped = len(data) - len(sub)
@@ -649,7 +620,7 @@ def superplot(data, col, aggs, outdir, palette, stem, title_prefix, ylabel, iden
     # of that donor's cells *within one condition*, so a combined total names a group that
     # no mark on the plot corresponds to.
     n_by_cond = sub.groupby("Condition", observed=True).size()
-    counts = " / ".join(f"{n_by_cond.get(c, 0)} {c}" for c in CONDITIONS)
+    counts = " / ".join(f"{n_by_cond.get(c, 0)} {CONDITION_LABELS[c]}" for c in CONDITIONS)
 
     rows = []
     for agg in aggs:
@@ -668,6 +639,7 @@ def superplot(data, col, aggs, outdir, palette, stem, title_prefix, ylabel, iden
             sub, donor_values, grand, col, out_svg, palette,
             title=f"{title_prefix} — {agg} per donor\n{counts} cells, {n_donors} donors",
             ylabel=ylabel, pvalue=pval, hline=hline, ylim=ylim,
+            percent_ticks=percent_ticks,
         )
         print(f"    saved {out_svg}   P = {pval:.4f}")
 
@@ -710,10 +682,11 @@ def process_direction(pair, data, col, X, Y, metric, aggs, outdir, palette):
         data, col, aggs, outdir, palette,
         stem=f"coloc_{X}-to-{Y}_{metric}",
         title_prefix=f"{X}/{Y}",
-        ylabel=f"Coloc. ({X}/{Y}) per cell",
+        ylabel=f"Coloc. ({X}/{Y}) per cell (%)",
         ident={"pair": pair, "direction": f"{X}/{Y}", "numerator": X,
                "denominator": Y, "metric": metric},
         ylim=COLOC_YLIM,
+        percent_ticks=True,
     )
 
 
@@ -956,8 +929,9 @@ def main():
                              "directory). Defaults to the D1-D3 and D4-D6 batches.")
     parser.add_argument("--cell-size-root", default=None, metavar="DIR",
                         help=f"another export of the same cells to take {CELL_SIZE_COL!r} "
-                             "from, for a --data-root that lacks it (the uncorrected "
-                             "20260908 D4-D6 export)")
+                             "from, for a --data-root that lacks it (the "
+                             "20260908 D4-D6 export). Set automatically when --data-root "
+                             "is not given.")
     parser.add_argument("--outdir", default="plots", help="directory for plots & CSVs")
     # Mean, not median. The per-cell distributions are near-symmetric (median skewness
     # -0.03 across the 36 donor x condition x direction strata, excess kurtosis ~0) and
@@ -983,6 +957,9 @@ def main():
     metrics = list(METRIC_TOKENS) if args.metric == "both" else [args.metric]
 
     roots = args.data_root or DEFAULT_DATA_ROOTS
+    cell_size_root = args.cell_size_root
+    if cell_size_root is None and not args.data_root:
+        cell_size_root = CELL_SIZE_ROOT
 
     coloc_dir = subdir(args.outdir, COLOC_DIR)
     qc_dir = subdir(args.outdir, DENSITY_QC_DIR) if args.density_qc else None
@@ -992,7 +969,7 @@ def main():
 
     # Every pair is loaded before anything is plotted, so donor labels can be assigned once
     # across the whole run rather than per pair -- see `assign_donor_labels`.
-    cell_size_pairs = discover_pairs([args.cell_size_root]) if args.cell_size_root else {}
+    cell_size_pairs = discover_pairs([cell_size_root]) if cell_size_root else {}
     loaded = {pair: load_pair(cells, cell_size_pairs.get(pair))
               for pair, cells in sorted(pairs.items())}
     donor_labels = assign_donor_labels(loaded.values())
