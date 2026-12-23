@@ -1,7 +1,7 @@
 """Assemble Data S2 (whole proteome): a contents index + seven flat sheets.
 
-  S2-1 Unenriched proteomics  per protein: per-replicate abundances, per-stimulus-vs-M0 stats,
-                              functional-category flags.
+  S2-1 Unenriched proteomics  per protein: per-replicate channel ratios, per-stimulus-vs-M0
+                              stats, functional-category flags, summed raw intensities.
   S2-2 Bulk RNA vs WP         per gene/protein: per-comparison RNA (DESeq2) and WP fold changes.
   S2-3 GSEA of PC loadings    per significant GO:BP term: pre-ranked GSEA of the whole-proteome
                               PCA loadings, one block per principal component.
@@ -70,6 +70,7 @@ from src.cross_omics import (  # noqa: E402
     venn_membership,
 )
 from src.supp_data import SuppSheet, write_supplementary_workbook  # noqa: E402
+from whole_proteome.wp_raw_intensity import load_raw_intensity  # noqa: E402
 
 # Same data root the notebook uses (input_folder_path in wp_downstream_analysis.ipynb).
 INPUT_FOLDER = Path(
@@ -99,17 +100,27 @@ ID_COLS = ["uniprot", "protein", "description"]
 
 WP_SHEET_NAME = "S2-1 Unenriched proteomics"
 WP_TITLE = (
-    "Whole proteome data from M0 and TLR/STING stimulated macrophages "
+    "Whole proteome data from M0 and TLR/STING-stimulated macrophages "
     "(related to Figure 1 and Extended Data Fig. 1, 2)."
 )
 WP_DESCRIPTION = (
     "TMT-exp data showing protein expression changes in macrophages stimulated with TLR/STING "
-    "agonists compared to M0 macrophages. Data are from n = 3 donors."
+    "agonists compared to M0 macrophages. Data are from n = 3 donors (D3, D4, D5), each a separate "
+    "16-plex TMT experiment with two channels per condition; columns are named "
+    "condition_donor_replicate. 'channel ratio' columns: each channel's share of a "
+    "peptide-spectrum match's summed reporter-ion signal, as the median over the protein's "
+    "peptide-spectrum matches. All statistics are calculated from these: log2_FC is the log2 ratio "
+    "of the mean channel ratio in the stimulated condition to that in M0 (up to 6 channels each), "
+    "and p_value is an unpaired, equal-variance two-sample t-test on the same untransformed channel "
+    "ratios. 'raw intensity' columns: reporter-ion intensities summed over the same peptide-spectrum "
+    "matches, with no normalization. They differ in scale between experiments and were not used for "
+    "the statistics; fold changes calculated from them will be close to, but not the same as, log2_FC. "
+    "Blank: protein not quantified in that donor."
 )
 
 RNA_SHEET_NAME = "S2-2 Bulk RNA vs WP"
 RNA_TITLE = (
-    "Whole proteome and transcriptome data from M0 and TLR/STING stimulated macrophages "
+    "Whole proteome and transcriptome data from M0 and TLR/STING-stimulated macrophages "
     "(related to Figure 1 and Extended Data Fig. 1, 2)."
 )
 RNA_DESCRIPTION = (
@@ -183,7 +194,7 @@ IPMS_TITLE = (
     "(related to Figure 5 and Extended Data Fig. 7)."
 )
 IPMS_DESCRIPTION = (
-    "Immunoprecipitation mass spectrometry showing proteins co-enriched with TBCK or PPP1R21 in "
+    "Immunoprecipitation-mass spectrometry showing proteins co-enriched with TBCK or PPP1R21 in "
     "LPS stimulated macrophages (TLR4) or unstimulated (M0) macrophages. Data are from n = 3 "
     "donors (different donors for each immunoprecipitation assay)."
 )
@@ -341,7 +352,7 @@ _PHOSPHO_CHANNEL = re.compile(r"^(M0|TLR4)_d\d+_\d+$")
 
 PHOSPHO_SHEET_NAME = "S2-6 Phosphoproteomics"
 PHOSPHO_TITLE = (
-    "Expression-normalized phosphoproteomics data from M0 and LPS stimulated macrophages "
+    "Expression-normalized phosphoproteomics data from M0 and LPS-stimulated macrophages "
     "(related to Figure 3 and Extended Data Fig. 5)."
 )
 PHOSPHO_DESCRIPTION = (
@@ -431,10 +442,21 @@ def load_flags():
 
 
 def build_whole_proteome():
-    """S2-1: identifiers + per-replicate abundances + per-comparison stats + category flags."""
+    """S2-1: identifiers + channel ratios + per-comparison stats + category flags + raw intensities."""
     stats = load_stats()  # spine: identifiers + the analyzed protein set
     abundance = load_abundance()
     flags = load_flags()
+
+    # The raw intensities are only worth publishing beside the ratios if both come from the same
+    # PSMs, so require the ratios recomputed from those PSMs to match (the pipeline rounds to 9 dp).
+    raw, recomputed = load_raw_intensity()
+    published = stats[["uniprot"]].merge(abundance, on="uniprot", how="left").set_index("uniprot")
+    recomputed = recomputed.reindex(index=published.index, columns=published.columns)
+    assert np.allclose(published, recomputed, rtol=0, atol=1e-8, equal_nan=True), (
+        "raw-intensity PSMs do not reproduce the channel ratios"
+    )
+    raw = raw[published.columns].add_suffix(" raw intensity").reset_index()
+    abundance = abundance.set_index("uniprot").add_suffix(" channel ratio").reset_index()
 
     # Join on uniprot (the only reliable key, see load_abundance); identifiers from the spine.
     return (
@@ -442,6 +464,7 @@ def build_whole_proteome():
         .merge(abundance, on="uniprot", how="left")
         .merge(stats.drop(columns=["protein", "description"]), on="uniprot", how="left")
         .merge(flags, on="uniprot", how="left")
+        .merge(raw, on="uniprot", how="left")
     )
 
 
@@ -597,7 +620,12 @@ def build_ipms():
     out = spine[IPMS_ID_COLS]
     for block in bait_blocks:
         out = out.merge(block, on="uniprot", how="outer")
-    return out.merge(spine[["uniprot"] + IPMS_CRAPOME_COLS], on="uniprot", how="left")
+    out = out.merge(spine[["uniprot"] + IPMS_CRAPOME_COLS], on="uniprot", how="left")
+    # process_ipms_endogenous.py labels non-significant proteins "Stable"; the delivered sheet
+    # says "Not Significant", matching the wording used elsewhere in Data S2.
+    reg = [c for c in out.columns if c.startswith("Regulation")]
+    out[reg] = out[reg].replace("Stable", "Not Significant")
+    return out
 
 
 def _tag_go(df, dataset, analysis, background, subset="", figure=""):

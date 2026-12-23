@@ -57,6 +57,11 @@ REACTIVITY_FC_P_VALUES = Path(
 # WB data is normalized several different ways: for CAMK1/SCO2/STAT4/CLIC1 the final
 # value is "D* Vinc/M0 norm", for S100A4 it is "double norm" (see WB_CONFIG below).
 WESTERN_BLOT_REPLICATE_VALUES = data_dir / "20260709 TLR-stim compiled source data.xlsx"
+# Replacement blots, read from the "Western blot" sheet of a separate workbook (protein name above
+# its D1/D2/D3 columns, conditions in the column to their left); these override WB_CONFIG for
+# the listed donors. The CAMK1 donor 3 blot has no TLR9 lane, so CAMK1 TLR9 has two donors.
+WB_REPLACEMENT_FILE = data_dir / "Figure S2B-D" / "20261222_protein vs rna examples_newCAMK1dC.xlsx"
+WB_REPLACEMENTS = {"CAMK1": ["D3"]}
 # qpcr data under qPCR sheet_name (moved into the Figure S2B-D subfolder)
 QPCR_REPLICATE_VALUES = data_dir / "Figure S2B-D" / "protein vs rna examples.xlsx"
 
@@ -221,14 +226,24 @@ def _wb_candidates(sheet, target):
             yield rep, tag, values, r_idx
 
 
-def load_western_blot() -> pl.DataFrame:
+def wb_replicates():
+    """Yield (protein, donor, {condition: value}, source) for every donor behind the Western
+    blot row: the WB_CONFIG block of the compiled file, or the WB_REPLACEMENTS sheet."""
     wb = _wb(WESTERN_BLOT_REPLICATE_VALUES)
-    rows = []
+    repl = _wb(WB_REPLACEMENT_FILE)
+    grid = [list(r) for r in repl["Western blot"].iter_rows(values_only=True)]
+    repl.close()
     for protein in PROTEINS_TO_CALC:
         cfg = WB_CONFIG[protein]
         candidates = list(_wb_candidates(wb[protein], cfg["target"]))
-        per_cond = {}
         for slot, want_tag in cfg["reps"].items():  # slot: "D1"/"D2"/"D3"
+            if slot in WB_REPLACEMENTS.get(protein, []):
+                col = grid[0].index(protein) + ["D1", "D2", "D3"].index(slot)
+                assert grid[1][col] == slot
+                values = {_norm_cond(r[grid[0].index(protein) - 1]): r[col]
+                          for r in grid[2:] if r[grid[0].index(protein) - 1] is not None}
+                yield protein, slot, values, f"{WB_REPLACEMENT_FILE.name}, sheet Western blot, column {col + 1}"
+                continue
             matches = [
                 cand for cand in candidates
                 if cand[0] == slot.lower()
@@ -238,16 +253,25 @@ def load_western_blot() -> pl.DataFrame:
             ]
             if not matches:
                 continue
-            _, _, values, _ = min(matches, key=lambda cand: cand[3])  # topmost
-            for cond, val in values.items():
-                if cond in SHARED_CONDITIONS and val is not None and val > 0:
-                    per_cond.setdefault(cond, []).append(math.log2(val))
+            _, tag, values, r_idx = min(matches, key=lambda cand: cand[3])  # topmost
+            yield protein, slot, values, (f"{WESTERN_BLOT_REPLICATE_VALUES.name}, sheet {protein}, row {r_idx + 1}"
+                                          + (f" ({tag})" if tag else ""))
+    wb.close()
+
+
+def load_western_blot() -> pl.DataFrame:
+    per_cond = {}
+    for protein, _, values, _ in wb_replicates():
+        for cond, val in values.items():
+            if cond in SHARED_CONDITIONS and val is not None and val > 0:
+                per_cond.setdefault((protein, cond), []).append(math.log2(val))
+    rows = []
+    for protein in PROTEINS_TO_CALC:
         for cond in SHARED_CONDITIONS:
-            vals = per_cond.get(cond, [])
+            vals = per_cond.get((protein, cond), [])
             p = stats.ttest_1samp(vals, 0.0).pvalue if len(vals) >= 2 else None
             fc = sum(vals) / len(vals) if vals else None
             rows.append(_row(protein, cond, "western_blot", p, fc))
-    wb.close()
     return pl.DataFrame(rows, schema=SCHEMA)
 
 

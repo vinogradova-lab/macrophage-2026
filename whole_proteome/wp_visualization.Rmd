@@ -850,65 +850,44 @@ print(ht)
 ```
 
 ```{r}
-lfc_cutoff = log2(1.5)
-p_value_cutoff = 0.05
-df <- data.frame()
-rna_de_path = '/Users/henrysanford/Dropbox @RU Dropbox/Vinogradova Laboratory/Macrophage project/RNA-seq/RNA-seq_Beatrice/macrophage_analysis/DEG/'
-conditions <- names(c(
-    "TLR1-2"= "#EC2427",
-  "TLR3" = "#F58420",
-  "TLR4" = "#FFCC31",
-  "TLR7" = "#4869B2",
-  "TLR8" = "#5CBED7",
-  "TLR9" = "#237D41",
-  "STING" = "#742D16"
-))
-for(macrophage_condition in conditions){
-  
-  # RNA results
-  read_excel(path = paste0(rna_de_path, "M0lowvs", str_split(macrophage_condition, "-")[[1]][1], "/DE.xlsx"),
-             sheet = "DEseq2, coding") %>%
-    filter(pvalue < p_value_cutoff) -> de_results
-  de_results %>% filter(log2FoldChange > lfc_cutoff) %>% nrow() -> n_up
-  de_results %>% filter(log2FoldChange < -lfc_cutoff) %>% nrow() -> n_down
-  df <- rbind(df, 
-                list(
-                  "condition" = macrophage_condition,
-                  "n_changes" = n_up,
-                  "direction" = "upregulated",
-                  "dataset" = "RNA"
-                  ))
-  df <- rbind(df, 
-                list(
-                  "condition" = macrophage_condition,
-                  "n_changes" = n_down,
-                  "direction" = "downregulated",
-                  "dataset" = "RNA"
-                  )
-              )
-    
-    # protein results
-    volcano_data %>% filter(p_value < p_value_cutoff, condition == macrophage_condition) -> protein_de_results
-    protein_de_results %>% filter(log2_FC > lfc_cutoff) %>% nrow() -> n_up
-    protein_de_results %>% filter(log2_FC < -lfc_cutoff) %>% nrow() -> n_down
-    
-      df <- rbind(df, 
-                list(
-                  "condition" = macrophage_condition,
-                  "n_changes" = -n_up,
-                  "direction" = "upregulated",
-                  "dataset" = "Protein"
-                  ))
-      df <- rbind(df, 
-                list(
-                  "condition" = macrophage_condition,
-                  "n_changes" = -n_down,
-                  "direction" = "downregulated",
-                  "dataset" = "Protein"
-                  )
-        )
+# Fig. 1d: numbers of transcripts and proteins that change in each condition vs M0, at the cutoffs of
+# the Fig. 1f,g volcano plots (unadjusted p < 0.05 and fold change > 1.5). Transcripts come from
+# Data S1-1 (DESeq2, protein-coding genes on the primary assembly), so the bars match the supplementary
+# table; proteins come from the same long-format table as the volcano plots.
+lfc_cutoff <- log2(1.5)
+p_value_cutoff <- 0.05
+conditions <- c("TLR1-2", "TLR3", "TLR4", "TLR7", "TLR8", "TLR9", "STING")
+data_s1 <- read_excel(
+  "/Users/henrysanford/Dropbox @RU Dropbox/Vinogradova Laboratory/Macrophage project/Manuscript 1/06_Nat Immunol/02_Supplementary datasets/Data S1.xlsx",
+  sheet = "S1-1 Bulk RNA Sequencing Data", skip = 2
+)
+fig1_volcano <- read_csv(
+  "/Users/henrysanford/Dropbox @RU Dropbox/Vinogradova Laboratory/Macrophage project/Manuscript 1/02_Figures/6-figure format_EV/Figure 1_RNAseq, TMT-exp/Panels/volcano_plot/2026_ontology/volcano_data_long_format.csv",
+  show_col_types = FALSE
+)
+count_changes <- function(p, lfc, dataset, condition) {
+  tested <- !is.na(p)
+  sig <- tested & p < p_value_cutoff
+  tibble(
+    condition = condition,
+    dataset = dataset,
+    direction = c("up (FC > 1.5)", "down (FC < -1.5)"),
+    n_changes = c(sum(sig & lfc > lfc_cutoff), sum(sig & lfc < -lfc_cutoff))
+  )
 }
-df$dataset <- factor(df$dataset, levels = c("Protein", "RNA"))
+df <- bind_rows(lapply(conditions, function(macrophage_condition) {
+  vol <- filter(fig1_volcano, condition == macrophage_condition)
+  bind_rows(
+    count_changes(data_s1[[paste(macrophage_condition, "vs M0 pvalue")]],
+                  data_s1[[paste(macrophage_condition, "vs M0 log2FoldChange")]], "RNA", macrophage_condition),
+    count_changes(vol$p_value, vol$log2_FC, "Protein", macrophage_condition)
+  )
+})) %>%
+  mutate(
+    dataset = factor(dataset, levels = c("Protein", "RNA")),
+    direction = factor(direction, levels = c("up (FC > 1.5)", "down (FC < -1.5)"))
+  )
+df %>% select(dataset, condition, direction, n_changes) %>% arrange(dataset, condition)
 ```
 
 
@@ -916,50 +895,80 @@ df$dataset <- factor(df$dataset, levels = c("Protein", "RNA"))
 
 ## bar plots
 
-```{r, fig.height=2.5, fig.width= 2.5}
-x_axis_exand <- 0.29
-dodge_fun <- position_dodge(width = 0.8)
-df %>%
-  ggplot(aes(x = n_changes, y = factor(condition, levels = rev(conditions)), fill=direction, label = abs(n_changes))) + 
-  geom_bar(stat = "identity", position = dodge_fun, width = 0.5) + 
-  geom_text(
-    data = df %>% filter(dataset == "Protein"),
-    position = dodge_fun, size = FONT_SIZE, size.unit = "pt", hjust = 1.1) +
-    geom_text(
-    data = df %>% filter(dataset == "RNA"),
-    position = dodge_fun, size = FONT_SIZE, size.unit = "pt", hjust = -0.1) +
-  facet_wrap(~dataset, scales="free_x") + 
-  my_theme() + 
-  scale_fill_manual(values = c("up (FC > 1.5)" = SIG_UP_COL, "down (FC < -1.5)" = SIG_DOWN_COL)) + 
-  theme(
-    panel.spacing = unit(0, "mm"),
-    legend.position = "bottom",
-    legend.margin = margin(t = -8, b = 0),
-    legend.key.size = unit(3, "mm"),
-    legend.key.spacing = unit(3, "mm"),
-              legend.text = element_text(
-            size=6, color = "black", 
-            family="Arial",
-            margin = margin(l =0)),
-    strip.background = element_blank(),
-    strip.text = element_text(
-    size=FONT_SIZE, 
-    color = "black", 
-    family=FONT_FAMILY))+ 
-  scale_x_continuous(expand = c(0,0)) +
-  labs(x = "expression changes (p-value < 0.05)",y = NULL, fill = NULL ) +
-  facetted_pos_scales(
-    x = list(
-      scale_x_continuous(expand = expansion(mult = c(x_axis_exand,0), 
-                                            ), labels = function(x) signif(abs(x), 3)),
-      scale_x_continuous(expand = expansion(mult = c(0,x_axis_exand)))
-      )
-    )
-ggsave(
-  paste0(correlation_dir, "all_conditions_n_changes.svg"),
-  width = 2.5,
-  height = 2.5
+```{r, fig.height=145/72, fig.width=180/72}
+# Fig. 1d, drawn to the geometry of the published panel (Figure 1_20260922.ai) so it drops into the figure at 100%:
+# every position below is in points on a 180 x 145 pt canvas whose top-left corner sits at (0, 175) pt on the
+# Figure 1 artboard. Down bars are the stimulus colour at 60% over white; colours are as placed in the figure.
+pt_lw <- function(pt) pt / (ggplot2::.pt * 0.75)  # stroke width in pt -> ggplot linewidth (svglite)
+ink <- "#231F20"
+fig_cols <- c("TLR1-2" = "#EB2A2B", "TLR3" = "#F68523", "TLR4" = "#FFCF32", "TLR7" = "#496BB3",
+              "TLR8" = "#5FBED8", "TLR9" = "#207E41", "STING" = "#752F18")
+mix_white <- function(col, white = 0.4) {
+  m <- col2rgb(col) / 255
+  rgb(t(m + (1 - m) * white))
+}
+bar_h <- 8.58; label_gap <- 1.8
+panels <- tibble(
+  dataset = c("RNA", "Protein"),
+  zero = c(44.34, 139.55),                     # x of the zero line
+  per_unit = c(12.325 / 2000, 14.115 / 750),   # pt per transcript or protein
+  bar_top = c(202.96, 202.86),                 # top of the TLR1-2 bar
+  pitch = c(12.983, 13.002),                   # row spacing
+  zero_y = list(c(198.97, 293.18), c(198.32, 292.53)),
+  ticks = list(c(-4000, -2000, 0, 2000, 4000), c(-1500, -750, 0, 750, 1500)),
+  tick_label_x = list(c(17.45, 32.30, 44.35, 56.05, 71.05), c(110.35, 125.50, 139.60, 153.70, 167.80)),
+  box = list(c(17.82, 82.67), c(103.17, 176.09)),
+  title = c("bulk transcriptomics", "unenriched proteomics ")  # centred with its trailing space, as placed
 )
+bars <- df %>%
+  inner_join(panels %>% select(dataset, zero, per_unit, bar_top, pitch), by = "dataset") %>%
+  mutate(
+    up = direction == "up (FC > 1.5)",
+    i = match(condition, conditions) - 1,
+    ymin = bar_top + i * pitch, ymax = ymin + bar_h,
+    end = zero + ifelse(up, 1, -1) * n_changes * per_unit,
+    xmin = pmin(zero, end), xmax = pmax(zero, end),
+    fill = ifelse(up, fig_cols[condition], mix_white(fig_cols[condition])),
+    label_x = ifelse(up, end + label_gap, end - label_gap),
+    hjust = ifelse(up, 0, 1)
+  )
+axis_y <- 308.16
+ticks <- panels %>% select(dataset, zero, per_unit, ticks, tick_label_x) %>% unnest(c(ticks, tick_label_x)) %>%
+  mutate(x = zero + ticks * per_unit)
+rounded_box <- function(x0, x1, y0 = 177.17, y1 = 196.59, r = 5.04, n = 12) {
+  a <- seq(0, pi / 2, length.out = n)
+  corner <- function(cx, cy, from) tibble(x = cx + r * cos(a + from), y = cy + r * sin(a + from))
+  bind_rows(corner(x1 - r, y1 - r, 0), corner(x0 + r, y1 - r, pi / 2),
+            corner(x0 + r, y0 + r, pi), corner(x1 - r, y0 + r, 3 * pi / 2))
+}
+boxes <- panels %>% mutate(poly = map(box, ~ rounded_box(.x[1], .x[2]))) %>% select(dataset, box, title, poly)
+txt <- function(...) geom_text(..., size = FONT_SIZE, size.unit = "pt", family = FONT_FAMILY, vjust = 0)
+ggplot() +
+  geom_polygon(data = unnest(boxes, poly), aes(x, -y, group = dataset), fill = "#E9EFF7", color = NA) +
+  txt(data = boxes, aes(map_dbl(box, mean), -185.6, label = title), color = ink) +
+  txt(data = boxes, aes(map_dbl(box, mean), -192.8, label = "expression changes"), color = ink, fontface = "italic") +
+  geom_rect(data = bars, aes(xmin = xmin, xmax = xmax, ymin = -ymax, ymax = -ymin, fill = fill),
+            color = ink, linewidth = pt_lw(0.25)) +
+  geom_segment(data = panels, aes(x = zero, xend = zero, y = -map_dbl(zero_y, 1), yend = -map_dbl(zero_y, 2)),
+               color = ink, linewidth = pt_lw(0.25)) +
+  txt(data = bars, aes(label_x, -(ymin + 5.85), label = n_changes, hjust = hjust), color = ink) +
+  txt(data = distinct(bars, condition, i), aes(91.1, -(202.96 + i * 12.983 + 6.15), label = condition,
+                                                 color = condition),
+      fontface = "bold", size = 6.18, hjust = 0.5) +
+  txt(data = ticks, aes(tick_label_x, -302.7, label = abs(ticks)), color = ink, hjust = 0.5) +
+  geom_segment(data = panels, aes(x = zero + map_dbl(ticks, min) * per_unit,
+                                  xend = zero + map_dbl(ticks, max) * per_unit, y = -axis_y, yend = -axis_y),
+               color = ink, linewidth = pt_lw(0.25), lineend = "square") +
+  geom_segment(data = ticks, aes(x = x, xend = x, y = -(axis_y - 1.8), yend = -(axis_y + 1.8)),
+               color = ink, linewidth = pt_lw(0.25)) +
+  txt(data = filter(ticks, abs(ticks) == max(abs(ticks)), .by = dataset),
+      aes(x, -315.8, label = ifelse(ticks < 0, "down", "up")), color = "black", hjust = 0.5) +
+  scale_fill_identity() +
+  scale_color_manual(values = fig_cols, guide = "none") +
+  coord_fixed(xlim = c(0, 180), ylim = c(-320, -175), expand = FALSE, clip = "off") +
+  theme_void() +
+  theme(plot.margin = margin(0, 0, 0, 0))
+save_plot(paste0(correlation_dir, "all_conditions_n_changes_data_s1"), width = 180 / 72, height = 145 / 72)
 ```
 
 
@@ -969,7 +978,11 @@ expression_bar_graph <- function(
     conditions,
     control_condition,
     width,
-    height){
+    height,
+    labels = NULL,     # optional named vector, protein -> facet label; facets follow its order
+    file_name = NULL,  # optional file stem; defaults to the joined protein names
+    scales = "free_y", # "fixed" puts every protein on one y axis, for comparing them
+    nrow = NULL){
 paste0('/Users/henrysanford/Dropbox @RU Dropbox/Vinogradova Laboratory/Macrophage project/Manuscript 1/01_Data Analysis/01_Proteomics/01_unenriched proteomics/03_results/20250219_3reps/03_combined_files/1/02_combfiles_percctrl_wp.csv') %>%
     read_csv(show_col_types = FALSE) %>% 
     filter(protein %in% proteins) %>% 
@@ -1001,19 +1014,28 @@ paste0('/Users/henrysanford/Dropbox @RU Dropbox/Vinogradova Laboratory/Macrophag
     mutate(se=sd/sqrt(n))  %>%
     mutate(ic=se * qt((1-0.05)/2 + .5, n-1)) -> stat_df
   df$condition <- factor(df$condition, levels = conditions)
+  if (!is.null(labels)) {
+    df$protein <- factor(labels[df$protein], levels = unname(labels))
+    stat_df$protein <- factor(labels[stat_df$protein], levels = unname(labels))
+  }
   df %>% 
     ggplot(
     aes(x =condition, y = percent_control, fill = condition)
   ) + 
+    # black-outlined bars and semi-transparent points, as in facetted_bargraph
+    # (t-cell-dysfunction-2026/notebooks/05_low_input_proteomics/low_input.Rmd)
     geom_bar(stat = "summary", 
            fun = "mean",
            show.legend = FALSE,
-           width = 0.7,
-           alpha = 0.7) +
+           width = 0.55,
+           color = "black",
+           linewidth = LINE_WIDTH,
+           alpha = 0.8) +
     ggbeeswarm::geom_beeswarm(shape = 21, 
               color = "black",
-              size = POINT_SIZE - 1,
-              stroke = POINT_STROKE,
+              size = 1,
+              stroke = LINE_WIDTH,
+              alpha = 0.8,
               show.legend = FALSE) + 
     geom_errorbar(data = stat_df, 
                 mapping = aes(
@@ -1024,7 +1046,7 @@ paste0('/Users/henrysanford/Dropbox @RU Dropbox/Vinogradova Laboratory/Macrophag
                 inherit.aes = FALSE,
                 width = 0.4,
                 size = LINE_WIDTH) +
-    facet_wrap(~protein, scales = "free_y") + 
+    facet_wrap(~protein, scales = scales, nrow = nrow) + 
     my_theme() + 
     geom_hline(yintercept = 100, 
                size = LINE_WIDTH, 
@@ -1051,13 +1073,38 @@ paste0('/Users/henrysanford/Dropbox @RU Dropbox/Vinogradova Laboratory/Macrophag
   save_plot(    
     paste0(plot_dir, 
            "bargraphs/",
-           paste(proteins, collapse = "_"),
-           "_expression_bargraph"),
+           if (is.null(file_name)) paste0(paste(proteins, collapse = "_"), "_expression_bargraph") else file_name),
     width = width,
     height = height)
 }
 plot_dir
 expression_bar_graph(proteins = c("DDX3X"), conditions = names(cols), control_condition = "M0", width = 2, height = 2)
+```
+
+Reviewer figure 1: FERRY subunit abundance after TLR4 stimulation, Fy1-Fy5 in order, plus RPL4 as a
+protein that does not change (99.9% of M0, p = 0.97, 18 peptides, all three donors). The usual loading
+controls rise with TLR4 here (vinculin ~146%, GAPDH ~197% of M0), so they would not serve as a flat control.
+
+```{r, fig.width=4.4, fig.height=1.8}
+ferry_labels <- c(
+  "TBCK" = "Fy1\n(TBCK)",
+  "PPP1R21" = "Fy2\n(PPP1R21)",
+  "C12orf4" = "Fy3\n(C12orf4)",
+  "CRYZL1" = "Fy4\n(CRYZL1)",
+  "GATD1" = "Fy5\n(GATD1)",
+  "RPL4" = "RPL4\n(control)"
+)
+expression_bar_graph(
+  proteins = names(ferry_labels),
+  conditions = c("M0", "TLR4"),
+  control_condition = "M0",
+  width = 4.4,
+  height = 1.8,
+  labels = ferry_labels,
+  file_name = "FERRY_TLR4_expression_bargraph",
+  scales = "fixed",
+  nrow = 1
+)
 ```
 
 
@@ -1974,14 +2021,10 @@ for (exp_comparison in unique(volcano_data$comparison)){
   if (exp_comparison %in% c("M0-Fy2 vs. M0-IgG", "LPS-Fy2 vs. LPS-IgG")){
     y_max <- 20.6501079122941
   }
-  # LPS-vs-M0 cross-condition comparisons use a 2x FC cutoff; the vs-IgG
-  # enrichments stay at 1.5x. This drives both the recoded Regulation column
+  # All IP-MS comparisons (vs IgG and LPS vs M0) use the published 1.5x FC cutoff
+  # (Fig. 5b,c; ED Fig. 7a-d). This drives both the recoded Regulation column
   # (point coloring / count boxes) and the dashed guide lines below.
-  fc_cutoff_val <- if (exp_comparison %in% c("LPS-Fy2 vs. M0-Fy2", "LPS-Tbck vs. M0-Tbck")) {
-    log2(2)
-  } else {
-    log2(1.5)
-  }
+  fc_cutoff_val <- log2(1.5)
   print(exp_comparison)
   condition = str_split(exp_comparison, " vs. ")[[1]][1]
   control = str_split(exp_comparison, " vs. ")[[1]][2]
