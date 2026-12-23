@@ -1191,6 +1191,12 @@ expression_and_reactivity_boxplot_all_conditions <-
     max_plot_value <- max(log2(df$channel_ratio)) * 1.1
     min_plot_value <- min(log2(df$channel_ratio)) * 1.2
     margin_value <- min_plot_value  + 0.05 * (max_plot_value - min_plot_value)
+    # lower the axis if the lowest point would fall in the annotation margin
+    min_point <- min(log2(df$channel_ratio))
+    if (min_point < margin_value) {
+      min_plot_value <- min_point - 0.09 * (max_plot_value - min_point)
+      margin_value <- min_plot_value  + 0.05 * (max_plot_value - min_plot_value)
+    }
     
     plot <- df %>%
       unique() %>%
@@ -1271,7 +1277,9 @@ expression_and_reactivity_boxplot_all_conditions <-
       scale_alpha_discrete(range = c(0,1)) +
       scale_color_manual(values = cols) +
       scale_shape_manual(values = c("Reactivity" = 21,"Protein expression" = 24)) +
-      scale_y_continuous(limits = c(min_plot_value, max_plot_value), expand = expansion(mult = c(0, 0)))
+      # no axis ticks inside the annotation margin
+      scale_y_continuous(limits = c(min_plot_value, max_plot_value), expand = expansion(mult = c(0, 0)),
+                         breaks = \(x) Filter(\(b) b > margin_value, scales::extended_breaks()(x)))
     
     print(plot)
     
@@ -1346,6 +1354,14 @@ expression_and_reactivity_boxplot_all_conditions(
 whole_proteome_table = wp_table,
 reactivity_table = rc_table,
 proteins_to_plot = c("RAB12"),
+control_condition = "M0",
+ht = 2,
+wd =2)
+
+expression_and_reactivity_boxplot_all_conditions(
+whole_proteome_table = wp_table,
+reactivity_table = rc_table,
+proteins_to_plot = c("IMPDH2"),
 control_condition = "M0",
 ht = 2,
 wd =2)

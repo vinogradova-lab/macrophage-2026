@@ -63,7 +63,7 @@ PRIMARY_CONTIGS = frozenset([*(str(i) for i in range(1, 23)), "X", "Y", "M", "MT
 SHEET_NAME = "S1-1 Bulk RNA Sequencing Data"
 TITLE = (
     "Differential gene expression analysis of bulk RNA-Seq data from M0 and TLR/STING stimulated "
-    "macrophages (related to Figure 1 and Extended Data Fig. 1)."
+    "macrophages (related to Figure 1 and Extended Data Fig. 1, 2)."
 )
 DESCRIPTION = (
     "Differential gene expression analysis was performed with DESeq2, using its median-of-ratios "
